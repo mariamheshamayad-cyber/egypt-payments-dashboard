@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Egypt Digital Payments Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#14171f;--mut:#667085;--line:#e4e7ec;--a:#0b6bdc}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181c25;--ink:#eef1f6;--mut:#98a2b3;--line:#2a303c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;padding:20px 16px}
+.wrap{max-width:1150px;margin:auto}h1{margin:0 0 4px;font-size:24px}.sub{color:var(--mut);margin:0 0 16px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi b{display:block;font-size:24px;margin-top:2px}.kpi span{color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.card h3{margin:0 0 8px;font-size:15px}.box{position:relative;height:270px}
+.wide{grid-column:1/-1}.note{color:var(--mut);font-size:12px;margin-top:14px}
+</style></head><body><div class="wrap">
+<h1>Egypt Digital Payments Dashboard</h1>
+<p class="sub">2025 transactions (sample data) - use the filters, every chart updates</p>
+<div class="filters">
+<select id="fCat"></select><select id="fCity"></select><select id="fMethod"></select>
+</div>
+<div class="kpis">
+<div class="card kpi"><span>Total volume (successful)</span><b id="k1"></b></div>
+<div class="card kpi"><span>Transactions</span><b id="k2"></b></div>
+<div class="card kpi"><span>Average ticket</span><b id="k3"></b></div>
+<div class="card kpi"><span>Success rate</span><b id="k4"></b></div>
+</div>
+<div class="grid">
+<div class="card wide"><h3>Monthly volume (EGP)</h3><div class="box"><canvas id="c1"></canvas></div></div>
+<div class="card"><h3>Spending by category</h3><div class="box"><canvas id="c2"></canvas></div></div>
+<div class="card"><h3>Payment methods</h3><div class="box"><canvas id="c3"></canvas></div></div>
+<div class="card"><h3>Volume by city</h3><div class="box"><canvas id="c4"></canvas></div></div>
+<div class="card"><h3>Average ticket by age group (EGP)</h3><div class="box"><canvas id="c5"></canvas></div></div>
+</div>
+<p class="note">Data is randomly generated for practice. Columns: month, category, method, city, age group, amount (EGP), status.</p>
+</div>
+<script>
+const DATA=__DATA__;
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const PAL=["#0b6bdc","#8b5cf6","#16a34a","#f05a32","#eab308","#06b6d4","#ec4899"];
+const uniq=i=>[...new Set(DATA.map(r=>r[i]))].sort();
+function fill(id,label,i){const s=document.getElementById(id);s.innerHTML='<option value="">All '+label+'</option>'+uniq(i).map(v=>`<option>${v}</option>`).join('');s.onchange=render}
+fill('fCat','categories',1);fill('fMethod','payment methods',2);fill('fCity','cities',3);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const charts={};
+function draw(id,type,labels,vals,opts={}){
+  const cfg={type,data:{labels,datasets:[{data:vals,backgroundColor:opts.multi?PAL:PAL[0],borderColor:PAL[0],tension:.3,fill:type==='line'?{target:'origin',above:'rgba(11,107,220,.12)'}:false,borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:!!opts.multi&&type==='doughnut',position:'right'}},
+    scales:(type==='doughnut')?{}:{y:{beginAtZero:true,grid:{color:'rgba(128,128,128,.15)'}},x:{grid:{display:false}}},indexAxis:opts.h?'y':'x'}};
+  if(charts[id]){charts[id].destroy()}charts[id]=new Chart(document.getElementById(id),cfg);}
+function group(rows,keyIdx,fn){const m={};rows.forEach(r=>{const k=keyIdx==='m'?r[0]:r[keyIdx];(m[k]=m[k]||[]).push(r)});return m}
+function render(){
+  const c=fCat.value,ci=fCity.value,me=fMethod.value;
+  const rows=DATA.filter(r=>(!c||r[1]===c)&&(!ci||r[3]===ci)&&(!me||r[2]===me));
+  const ok=rows.filter(r=>r[6]==='Success');
+  const vol=ok.reduce((s,r)=>s+r[5],0);
+  k1.textContent=fmt(vol)+' EGP';k2.textContent=fmt(rows.length);
+  k3.textContent=ok.length?fmt(vol/ok.length)+' EGP':'-';
+  k4.textContent=rows.length?(100*ok.length/rows.length).toFixed(1)+'%':'-';
+  const mv=MONTHS.map((_,i)=>ok.filter(r=>r[0]===i).reduce((s,r)=>s+r[5],0));
+  draw('c1','line',MONTHS,mv.map(Math.round));
+  const sumBy=(i)=>{const g=group(ok,i);const e=Object.entries(g).map(([k,v])=>[k,v.reduce((s,r)=>s+r[5],0)]);return e.sort((a,b)=>b[1]-a[1])};
+  let e=sumBy(1);draw('c2','doughnut',e.map(x=>x[0]),e.map(x=>Math.round(x[1])),{multi:true});
+  e=sumBy(2);draw('c3','bar',e.map(x=>x[0]),e.map(x=>Math.round(x[1])),{h:true});
+  e=sumBy(3);draw('c4','bar',e.map(x=>x[0]),e.map(x=>Math.round(x[1])));
+  const ag=group(ok,4);const ages=Object.keys(ag).sort();
+  draw('c5','bar',ages,ages.map(a=>Math.round(ag[a].reduce((s,r)=>s+r[5],0)/ag[a].length)));
+}
+render();
+</script></body></html>
